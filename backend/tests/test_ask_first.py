@@ -31,10 +31,10 @@ WHICH_FIELD = QUESTIONS["field"]
 WHAT_PROBLEM = QUESTIONS["problem"]
 
 
-def reading(question_type, field=None, problem=None):
+def reading(question_type, field=None, problem=None, answers_question=True):
     """One scripted reader reply: what the reader 'understood' from the farmer's message."""
     return AIMessage(content="", tool_calls=[{"name": "Reading", "id": "reading", "args": {
-        "question_type": question_type, "field": field, "problem": problem}}])
+        "question_type": question_type, "field": field, "problem": problem, "answers_question": answers_question}}])
 
 
 def start_app(readings, orchestrator=(), store=None, guardrails=()):
@@ -184,6 +184,45 @@ def test_a_new_farmer_with_a_knowledge_question_is_not_asked_anything(client):
 
     assert body["status"] == "answered"
     assert orchestrator.calls == 1
+
+
+# The farmer moves on instead of answering
+
+
+def test_moving_on_instead_of_answering_drops_the_question_and_saves_the_facts(client):
+    # Found in local testing: the farmer answered "Should I spray?"'s question with facts about the farm. Those were
+    # read as the answer, the same question was asked again, and the orchestrator never ran to save the facts.
+    states_farm = "I grow BG 300 on my Minneriya field, sown on 20 Descember."
+    reader, _ = start_app(
+        [reading("decision", field="Minneriya"),                    # "Should I spray?" on a known field
+         reading("decision", field="Minneriya", answers_question=False),  # the reply is not an answer
+         reading("other", field="Minneriya")],                      # the reply read on its own
+        orchestrator=[
+            calls(("remember_farmer_facts", {"field_id": MINNERIYA, "variety": "BG 300",
+                                             "sowing_date": "20 Descember"})),
+            AIMessage(content="Noted: BG 300 on Minneriya."),
+        ],
+    )
+
+    first = chat(client, "Should I spray?", user_id="farmer-200")
+    second = chat(client, states_farm, user_id="farmer-200", thread_id=first["thread_id"])
+
+    assert first["status"] == "needs_clarification"
+    assert second["status"] == "answered"
+    assert second["tools_called"] == ["remember_farmer_facts"]
+    assert "clarification_dropped" in second["guardrails"]
+    assert reader.received[2][-1].text == states_farm  # read on its own, without the old question
+
+
+def test_an_answer_that_is_an_answer_keeps_the_question(client):
+    reader, _ = start_app([reading("decision"), reading("decision", field="Minneriya")])
+
+    first = chat(client, "Should I spray?", user_id="farmer-200")
+    second = chat(client, "Minneriya", user_id="farmer-200", thread_id=first["thread_id"])
+
+    assert second["answer"] == WHAT_PROBLEM
+    assert reader.calls == 2  # no extra read
+    assert "clarification_dropped" not in second["guardrails"]
 
 
 # Never more than two questions in a row, and failures

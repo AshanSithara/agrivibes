@@ -76,8 +76,9 @@ The new middleware is `AskFirst` (`agents/orchestrator/clarify.py`). It runs in 
    - *"Which field is this about?"*
    - *"What problem are you seeing on the field, or what is the work for?"*
 3. **State.** The pending question (`clarification`: original message, known field and problem, questions asked) is part of the thread's checkpointed state. A reply on the same `thread_id` continues from it, so known details are never re-asked. With Postgres, a paused conversation survives a restart, which is the Case 5 stretch.
-4. **At most two questions in a row.** After two, AskFirst lets the orchestrator answer with what it has (as in the baseline) and records `clarification_limit`.
-5. **API.** `/chat` returns `status: "needs_clarification"` and the question as `answer` (and the `thread_id`), or `status: "answered"`. The status is derived from the turn (`waiting_for_reply`), not stored, so a refusal can never report a stale status.
+4. **The farmer can move on.** If the reply does not answer the question (a new question, or facts about the farm), the reader says so (`answers_question: false`). The pending question is then dropped and the new message is read on its own, so the orchestrator can, for example, save the stated facts.
+5. **At most two questions in a row.** After two, AskFirst lets the orchestrator answer with what it has (as in the baseline) and records `clarification_limit`.
+6. **API.** `/chat` returns `status: "needs_clarification"` and the question as `answer` (and the `thread_id`), or `status: "answered"`. The status is derived from the turn (`waiting_for_reply`), not stored, so a refusal can never report a stale status.
 
 ### Routing: what changed and what did not
 
