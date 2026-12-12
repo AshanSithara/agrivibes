@@ -15,6 +15,7 @@ earlier message of the thread, or a relative date ("sown last Monday"), is not a
 
 import re
 from datetime import date, datetime
+from difflib import get_close_matches
 from zoneinfo import ZoneInfo
 
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september",
@@ -22,6 +23,22 @@ MONTHS = ["january", "february", "march", "april", "may", "june", "july", "augus
 _MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*"
 _DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
 _YEAR = r"(?:,?\s+(\d{4}))?"
+
+
+def fix_month_typos(text: str) -> str:
+    """Replaces a misspelt month name with the right one: "Descember" → "december", "Octobr" → "october".
+
+    Farmers type on phones. Only words of 4 letters or more that are very close to a month name change.
+    """
+    def fix(match: re.Match) -> str:
+        word = match[0].lower()
+        if word in MONTHS or len(word) < 4:
+            return match[0]
+        same_start = [m for m in MONTHS if m[0] == word[0]]  # "member" never becomes "december"
+        close = get_close_matches(word, same_start, n=1, cutoff=0.8)
+        return close[0] if close else match[0]
+
+    return re.sub(r"[A-Za-z]+", fix, text)
 
 
 def normalise(text: str) -> str:
@@ -63,7 +80,7 @@ def parse_date(value: str, today: date | None = None) -> date | None:
     Accepts "10 October", "10th Oct 2026", "October 10", "10/10" and "10/10/2026" (day first, as in Sri Lanka).
     """
     today = today or datetime.now(ZoneInfo("Asia/Colombo")).date()  # the farmers' calendar, not the server's
-    text = value.strip().lower()
+    text = fix_month_typos(value.strip()).lower()
     try:
         return date.fromisoformat(text)
     except ValueError:
@@ -88,7 +105,7 @@ def date_stated(iso_date: str, message: str) -> bool:
         day = date.fromisoformat(iso_date)
     except ValueError:
         return False
-    words = normalise(message).split()
+    words = normalise(fix_month_typos(message)).split()
     month = MONTHS[day.month - 1]
     month_words = {month, month[:3], str(day.month), f"{day.month:02d}"} | ({"sept"} if day.month == 9 else set())
     has_month = any(w in month_words for w in words)

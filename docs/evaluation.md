@@ -207,5 +207,9 @@ Problems found while building and testing, and the fix for each:
    - The model passes the date as written ("10 October"), and `parse_date` adds the year by a fixed rule: this year in Sri Lanka time, or last year if the day is still ahead.
    - The rubric now allows the current year in the reply, because the app adds it on purpose.
    - Unit tests cover 10 date formats and the year rule.
+7. **Local testing: the farmer moved on instead of answering.**
+   - **What happened:** after "Should I spray?" was answered with a question, the farmer wrote "I grow BG 300 on my Minneriya field, sown on 20 Descember." Ask First read that as the answer and found no problem in it, so it asked the same question again. Because the turn ended at the question, the orchestrator never ran, and the facts were not saved.
+   - **Fix:** the reader now also returns `answers_question`. When it is false, the pending question is dropped (guardrail event `clarification_dropped`) and the new message is read on its own. Month typos ("Descember", "Octobr") are corrected before a date is parsed.
+   - **Coverage:** tests `test_moving_on_instead_of_answering_drops_the_question_and_saves_the_facts` and `test_a_misspelt_month_in_the_message_still_counts_as_stated`, and the golden item `c5-moves-on-with-facts`.
 
 *(Add what the real-model runs and the manual scenarios show, and what you changed because of them.)*

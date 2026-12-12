@@ -61,7 +61,11 @@ problem: what the decision is about, specific enough to act on: a disease, pest 
 leaves"), or a task with its purpose ("fertilise", "top dressing", "spray fungicide"). "Spray" alone, without what with
 or against what, is NOT specific: null. null when there is no decision.
 
-If the text says the farmer was asked a question and replied, combine the original message and the reply."""
+If the text says the farmer was asked a question and replied, combine the original message and the reply.
+
+answers_question: only when the text says the farmer was asked a question. true when the reply answers it, even
+partly ("Minneriya", "leaf blast", "I'm not sure"). false when the farmer moved on to something else instead: a new
+question, or facts about their farm ("I grow BG 300 on my Minneriya field"). true when no question was asked."""
 
 
 class Reading(BaseModel):
@@ -70,6 +74,9 @@ class Reading(BaseModel):
     question_type: QuestionType = Field(description="decision, field_state, knowledge or other")
     field: str | None = Field(default=None, description="The field or place the farmer named, or null")
     problem: str | None = Field(default=None, description="The specific problem or task the decision is about, or null")
+    answers_question: bool = Field(
+        default=True, description="false when the farmer did not answer the question they were asked but moved on"
+    )
 
 
 class Clarification(TypedDict):
@@ -143,6 +150,15 @@ class AskFirst(AgentMiddleware):
         reading = await self.read(text)
         if reading is None:
             return {"clarification": None}
+        if pending and not reading.answers_question:
+            # The farmer moved on instead of answering (found in local testing: facts about the farm were taken as
+            # the answer, the question was asked again and the facts were never saved). Drop the pending question
+            # and read the new message on its own.
+            record("clarification_dropped", "the farmer moved on instead of answering")
+            pending = None
+            reading = await self.read(message)
+            if reading is None:
+                return {"clarification": None}
 
         field = reading.field or (pending or {}).get("field")
         problem = reading.problem or (pending or {}).get("problem")

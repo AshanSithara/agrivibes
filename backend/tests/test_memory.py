@@ -130,10 +130,17 @@ def test_stated_checks(check, value, message, stated):
     ("last Monday", None),
     ("31 February", None),
     ("10/13", None),
+    ("20 Descember", "2025-12-20"),  # typos from a phone keyboard
+    ("Octobr 10", "2026-10-10"),
 ])
 def test_dates_as_farmers_write_them(written, expected):
     parsed = parse_date(written, TODAY)
     assert (parsed.isoformat() if parsed else None) == expected
+
+
+def test_a_misspelt_month_in_the_message_still_counts_as_stated():
+    accepted, _ = check_facts({"sowing_date": "20 Descember"}, "I grow BG 300, sown on 20 Descember.", TODAY)
+    assert accepted == {"sowing_date": "2025-12-20"}
 
 
 def test_the_model_never_chooses_the_year():
